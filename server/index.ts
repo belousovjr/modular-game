@@ -30,11 +30,14 @@ console.info(`Room HTTP listening on ${host}:${port}; preparing simulation`);
 const store = process.env.DATABASE_URL && createDoorStore(process.env.DATABASE_URL, `${roomId}/${world}`);
 console.info('Room startup: loading door checkpoint');
 const restored = store ? await store.load() : [];
-console.info('Room startup: building NPC navigation');
-const navigation = await loadRoomNavigationAsync(directory, world);
-console.info('Room startup: restoring NPC checkpoint');
-const npcs = await createRoomNpcs(navigation, npcCheckpoint, process.env.DATABASE_URL, population);
-console.info('Room startup: NPC checkpoint restored', { population: npcs.population(), rss: process.memoryUsage().rss });
+let npcs: Awaited<ReturnType<typeof createRoomNpcs>> | undefined;
+if (population !== 0) {
+  console.info('Room startup: building NPC navigation');
+  const navigation = await loadRoomNavigationAsync(directory, world);
+  console.info('Room startup: restoring NPC checkpoint');
+  npcs = await createRoomNpcs(navigation, npcCheckpoint, process.env.DATABASE_URL, population);
+  console.info('Room startup: NPC checkpoint restored', { population: npcs.population(), rss: process.memoryUsage().rss });
+}
 startup.handoff();
 const room = startRoom(map.collision, world, port, origin,
   (token, id) => accounts?.owns(token, id) ?? Promise.resolve(false), host, [], restored, undefined, map.terrain, map.prefetch, npcs, accounts?.user, api, startup.server);
@@ -72,7 +75,7 @@ function stop() {
       await writing?.catch(() => {});
       await checkpoint();
     } finally {
-      await Promise.all([npcs.close(), accounts?.close(), store ? store.close() : undefined, dbHealth.close()]);
+      await Promise.all([npcs?.close(), accounts?.close(), store ? store.close() : undefined, dbHealth.close()]);
     }
   })().catch(error => { console.error(error.message); process.exitCode = 1; });
 }

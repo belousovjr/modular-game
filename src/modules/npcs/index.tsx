@@ -74,7 +74,7 @@ export const npcsModule=defineModule({
           }
         }
         traffic.replace(available);
-      });
+      }, !!core.play);
     if(!core.play)deps.characters.registerTrafficAuthority(traffic,scope);
     const cars=createTrafficCarAssets(core.scene,deps.geometry,scope);
     const views=new Map<string,View>();
@@ -258,7 +258,7 @@ export const npcsModule=defineModule({
     scope.onDispose(()=>core.onFrame.remove(observer));
     const diagnostics=()=>{
       const activeCars=[...views.values()].filter(view=>view.car).length;
-      return {population:planner.population(),subscribed,people:views.size-activeCars,cars:activeCars,
+      return {population:core.play ? lastOnline?.population ?? 0 : planner.population(),subscribed,people:views.size-activeCars,cars:activeCars,
         ready:planner.ready(),
         error:planner.error() || cars.status() || (deps.characters.getAssetStatus().error??'')};
     };

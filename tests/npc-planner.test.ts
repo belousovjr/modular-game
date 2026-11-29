@@ -7,6 +7,8 @@ import {createLocalAuthority} from '../src/simulation/authority.ts';
 import { createNpcNavigation, createTrafficActors, NPC_RADIUS, TRAFFIC_RADIUS, type TrafficRecovery } from '../src/modules/npcs/headless.ts';
 import { createNpcPoseHandoff, displayNpcPose, npcLodCoverage, NPC_LOD_MARGIN } from '../src/modules/npcs/presentation.ts';
 import { plannerPackets } from '../src/modules/npcs/planner-input.ts';
+import { createPlanner } from '../src/modules/npcs/planner.ts';
+import { createScope } from '../src/core/scope.ts';
 import { plannerQueryDue, type PlannerRequest, type PlannerResponse } from '../src/modules/npcs/planner-protocol.ts';
 import type { CitySource } from '../src/modules/world-generation/headless.ts';
 import type { CollisionWorld } from '../src/modules/world/headless.ts';
@@ -17,6 +19,33 @@ const mesh={surface:'sidewalk',positions:[-110,0,-110,110,0,-110,110,0,110,-110,
 const city:CitySource={id:'worker-fixture',version:1,bounds,spawn,waterLevel:-4,roads:[],placements:[],colliders:[],
   chunks:[{id:'parcel',bounds,buildingIds:[],meshes:[mesh,{...mesh,surface:'building'}]}]};
 const world:CollisionWorld={bounds,spawn,baseHeight:0,slopeX:0,blockers:[],floors:[]};
+
+test('online planner starts once when the room first sends nearby routes', () => {
+  const scope = createScope();
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'Worker');
+  let starts = 0, stops = 0;
+  Object.defineProperty(globalThis, 'Worker', { configurable: true, value: class {
+    constructor() { starts++; }
+    postMessage() {}
+    terminate() { stops++; }
+  } });
+  try {
+    const planner = createPlanner(city, world, () => [], scope, () => {}, () => {}, true);
+    const empty = { tick: 0, scenarios: [], crowds: [], population: 1, corrections: [], suppressed: [] };
+    planner.remote(undefined);
+    planner.remote(empty);
+    assert.equal(starts, 0);
+    const frame = { ...empty, scenarios: [{ id: 'check', seed: 1, startTick: 0, personality: 1, anchor: 'a', home: 'a', navigation: 'map' }] };
+    planner.remote(frame);
+    planner.remote(frame);
+    assert.equal(starts, 1);
+  } finally {
+    scope.dispose();
+    if (previous) Object.defineProperty(globalThis, 'Worker', previous);
+    else Reflect.deleteProperty(globalThis, 'Worker');
+  }
+  assert.equal(stops, 1);
+});
 
 test('planner packs geometry incrementally and skips surfaces irrelevant to routes',()=>{
   const cityWithManyMeshes={...city,chunks:[{...city.chunks[0],meshes:
