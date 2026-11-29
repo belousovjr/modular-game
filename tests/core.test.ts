@@ -56,3 +56,15 @@ test('long stalls retain time debt and eventually catch up', () => {
   assert.equal(authority.snapshot().pendingTicks, 0);
   for (const value of [-1, NaN, Infinity]) assert.throws(() => authority.advance(value));
 });
+test('short catch-up batches retain debt and execute every tick in order', () => {
+  const authority = createLocalAuthority(4);
+  const executed: number[] = [];
+  authority.addSystem(tick => executed.push(tick));
+  authority.advance(200);
+  assert.equal(authority.snapshot().pendingTicks, 8);
+  assert.deepEqual(executed, [1, 2, 3, 4]);
+  authority.advance(0);
+  authority.advance(0);
+  assert.equal(authority.snapshot().pendingTicks, 0);
+  assert.deepEqual(executed, Array.from({ length: 12 }, (_, i) => i + 1));
+});

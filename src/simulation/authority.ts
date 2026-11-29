@@ -6,7 +6,7 @@ export interface Authority {
   snapshot(): Snapshot;
 }
 // shortcut: local authority has no transport, add a remote adapter when a server exists.
-export function createLocalAuthority(): Authority {
+export function createLocalAuthority(maxTicksPerAdvance = 240): Authority {
   const systems = new Set<(tick: number) => void>();
   let elapsed = 0;
   let tick = 0;
@@ -17,7 +17,7 @@ export function createLocalAuthority(): Authority {
       elapsed += elapsedMs;
       const due = Math.floor((elapsed + 1e-7) / STEP_MS);
       // Retain all debt; cap work per call, never discard elapsed time.
-      const target = Math.min(due, tick + 240);
+      const target = Math.min(due, tick + maxTicksPerAdvance);
       while (tick < target) { tick++; for (const step of systems) step(tick); }
     },
     snapshot() {

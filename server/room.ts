@@ -33,7 +33,8 @@ export function startRoom(
   const doors = createEntranceMotion(collision.doors ?? []);
   doors.restore(restoredDoors);
   const makeActor = createCharacterAuthorityFactory(collision, interiorSources, undefined, doors, terrain);
-  const clock = createLocalAuthority();
+  // Yield to socket I/O between batches when the room falls behind.
+  const clock = createLocalAuthority(4);
   const vehicle = createVehicleAuthority(collision, 0, terrain);
   const epoch = randomUUID();
   const dayStart = onlineDayPhase(Date.now());
