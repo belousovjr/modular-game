@@ -47,10 +47,11 @@ export const playerControlModule = defineModule({
     let jump = false, leftHeld = false, rightHeld = false, freeLookAlpha = camera.alpha;
     let characterId = '';
     let sequence = 0, lastTick = -6, lastInput = '', wasActive = false;
+    let lastOnlineSend = -Infinity;
     let flightIntent:boolean|null=null;
     let stanceIntent:CharacterStance|undefined;
     const clearPointer = () => { leftHeld=false; rightHeld=false; };
-    const clear = () => { keys.clear(); jump=false; flightIntent=null; stanceIntent=undefined; clearPointer(); lastInput = ''; };
+    const clear = () => { keys.clear(); jump=false; flightIntent=null; stanceIntent=undefined; clearPointer(); };
     const reset=core.onResetView?.add(()=>{
       clear();
       camera.alpha=-Math.PI/2;camera.beta=1.1;
@@ -96,6 +97,7 @@ export const playerControlModule = defineModule({
           const state=deps.characters.snapshot();
           if(!state.vehicleId){flightIntent=!(flightIntent??state.mode==='fly');stanceIntent=undefined;}
         }
+        if (core.play) sendMovement();
         return;
       }
       if (['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyC','KeyZ','ShiftLeft','ShiftRight','Space'].includes(e.code)) {
@@ -109,6 +111,7 @@ export const playerControlModule = defineModule({
           stanceIntent=(stanceIntent??state.stance)===selected?'standing':selected;
         }
       }
+      if (core.play) sendMovement();
     });
     scope.onDispose(() => core.scene.onKeyboardObservable.remove(keyboard));
     deps.rendering.setDistanceSource(() => {
@@ -118,12 +121,14 @@ export const playerControlModule = defineModule({
       testCamera?.getViewMatrix(true);
       return testCamera?.globalPosition ?? null;
     }, scope);
-    const update = () => {
+    function sendMovement() {
       const s = deps.characters.snapshot();
+      if (core.play && s.id !== core.play.characterId) return s;
       if (s.id !== characterId || s.tick < lastTick) {
         characterId = s.id;
         lastTick = s.tick - 6;
         lastInput = '';
+        lastOnlineSend = -Infinity;
       }
       const active = core.scene.activeCamera === camera && !document.hidden && document.activeElement === canvas;
       if (!active) clear();
@@ -147,12 +152,25 @@ export const playerControlModule = defineModule({
       const run=keys.has('ShiftLeft')||keys.has('ShiftRight');
       const boost=keys.has('KeyQ');
       const input = `${x}/${z}/${run}/${facing}/${boost}/${lift}/${flightIntent}/${stanceIntent}`;
-      if (!s.vehicleId && ((jump && s.tick > lastTick) || s.tick-lastTick >= 6 || (input !== lastInput && s.tick > lastTick) || (wasActive && !active))) {
+      const now = performance.now();
+      const changed = jump || input !== lastInput;
+      const due = core.play
+        ? now - lastOnlineSend >= (changed ? 20 : 100)
+        : s.tick-lastTick >= 6 || (changed && s.tick > lastTick);
+      if (!s.vehicleId && (due || (wasActive && !active))) {
         void deps.characters.send({type:'move',characterId:s.id,sequence:++sequence,tick:s.tick,x:x/length,z:z/length,
           run,jump:jump&&!free,facing,locomotion:{boost,lift:lift/length,flight:flightIntent},...(stanceIntent?{stance:stanceIntent}:{})});
-        jump=false; lastTick = s.tick; lastInput = input;
+        jump=false; lastTick = s.tick; lastInput = input; lastOnlineSend = now;
       }
       wasActive = active;
+      return s;
+    }
+    if (core.play) {
+      const keepalive = window.setInterval(sendMovement, 25);
+      scope.onDispose(() => window.clearInterval(keepalive));
+    }
+    const update = () => {
+      const s = core.play ? deps.characters.snapshot() : sendMovement();
       if (Math.abs(camera.radius-appliedRadius) > 1e-5) desiredRadius = Math.max(1.5,Math.min(10,desiredRadius+camera.radius-appliedRadius));
       if(s.vehicleId)desiredRadius=Math.max(6,desiredRadius);
       if (core.scene.activeCamera !== camera) return;
