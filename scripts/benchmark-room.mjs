@@ -48,16 +48,18 @@ if (!scenario) {
     .flatMap(road => road.points.slice(1).map(([x, z], i) => ({
       x: (x + road.points[i][0]) / 2, z: (z + road.points[i][1]) / 2,
     }))) : navigation?.roadNodes.map(({point: [x, , z]}) => ({ x, z })) ?? [];
-  let slot = 0;
-  const room = startRoom(collision, world, 0, origin, async () => true, undefined, interiors, [], () => {
+  const spawns = Array.from({ length: MAX_ROOM_PLAYERS }, (_, slot) => {
     if (!roadSpawns.length) return collision.spawn;
-    const col = slot % 4, row = Math.floor(slot++ / 4);
+    const col = slot % 4, row = Math.floor(slot / 4);
     const { minX, maxX, minZ, maxZ } = collision.bounds;
     const x = minX + (maxX - minX) * (.16 + col * .14);
     const z = minZ + (maxZ - minZ) * (.2 + row * .17);
     const distance = point => (point.x - x) ** 2 + (point.z - z) ** 2;
     return roadSpawns.reduce((closest, point) => distance(point) < distance(closest) ? point : closest);
-  },map?.terrain,map?.prefetch,npcs);
+  });
+  let slot = 0;
+  const room = startRoom(collision, world, 0, origin, async () => true, undefined, interiors, [],
+    () => spawns[slot++] ?? collision.spawn, map?.terrain, map?.prefetch, npcs);
   const sockets = [];
   const moving = new Set();
   try {
@@ -67,8 +69,9 @@ if (!scenario) {
     const address = room.server.address();
     const url = `ws://127.0.0.1:${address.port}/room`;
     const roster = await Promise.all(Array.from({ length: MAX_ROOM_PLAYERS }, async (_, index) => {
+      if (scenario === 'limited') await pause(index * 250);
       const characterId = `bench-${index}`;
-      const socket = new WebSocket(url, { origin, handshakeTimeout: 3000 });
+      const socket = new WebSocket(url, { origin, handshakeTimeout: 15000 });
       sockets.push(socket);
       await once(socket, 'open');
       let sequence = 0, lastTick = -6;
@@ -111,7 +114,8 @@ if (!scenario) {
       baselineRssMiB: mib(before.rss), readyRssMiB: mib(loaded.rss), readyHeapMiB: mib(loaded.heapUsed),
       activeRssMiB: mib(memory.rss), activeHeapMiB: mib(memory.heapUsed), measurementMs: Math.round(measurementMs),
       peakRssMiB: Math.round(peakRssMiB), ...(npcs ? { npcPopulation: npcs.population() } : {}),
-      ...metrics, ...(map ? { loadedTiles: map.loadedTerrainTiles(), totalTiles: map.tiles.length } : {}), spawnDiameterMeters: Math.round(diameter), movingPlayers: moving.size, outboundSnapshotKiBPerSecond: Math.round(metrics.outboundSnapshotBytes / 1024 / (measurementMs / 1000)),
+      ...metrics, ticksPerSecond: metrics.ticks * 1000 / measurementMs,
+      ...(map ? { loadedTiles: map.loadedTerrainTiles(), totalTiles: map.tiles.length } : {}), spawnDiameterMeters: Math.round(diameter), movingPlayers: moving.size, outboundSnapshotKiBPerSecond: Math.round(metrics.outboundSnapshotBytes / 1024 / (measurementMs / 1000)),
     }, null, 2));
     if (npcs) {
       assert.equal(npcs.population(), 24);

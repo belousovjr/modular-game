@@ -64,7 +64,7 @@ systemd-run --user --scope -p MemoryMax=512M -p MemorySwapMax=0 \
   env GAME_NPC_POPULATION=24 node --max-old-space-size=224 --max-semi-space-size=8 server/index.ts
 ```
 
-В другом терминале `curl -fsS http://127.0.0.1:5177/healthz` должен вернуть `ok`, если порт остался стандартным. Для минутной проверки с 16 локальными WebSocket-игроками после подготовки карты выполните `node --max-old-space-size=224 --max-semi-space-size=8 scripts/benchmark-room.mjs limited`. Сценарий использует 24 NPC, выводит пиковый RSS и завершается ошибкой, если процесс достиг 512 МиБ. Для ограничения всей памяти сценария запустите его в таком же scope systemd.
+В другом терминале `curl -fsS http://127.0.0.1:5177/readyz` должен вернуть `ok`, если порт остался стандартным. Для минутной проверки с 16 локальными WebSocket-игроками после подготовки карты выполните `node --max-old-space-size=224 --max-semi-space-size=8 scripts/benchmark-room.mjs limited`. Сценарий использует 24 NPC и выводит темп тиков, очередь и пиковый RSS. Для проверки с лимитами Free запустите сценарий в scope systemd с `CPUQuota=10%`, `MemoryMax=512M` и `MemorySwapMax=0`.
 
 ## Neon PostgreSQL
 
